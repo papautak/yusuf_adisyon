@@ -1,0 +1,26 @@
+{
+  "name": "Beytuş Burger & Bowl — Adisyon & Kasa",
+  "short_name": "Beytuş POS",
+  "description": "Beytuş Burger & Bowl için iPad dokunmatik kasa, açık adisyon ve Google E-Tablo senkronizasyon uygulaması.",
+  "lang": "tr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF5F2",
+  "theme_color": "#8F4B37",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

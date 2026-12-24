@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Beytuş POS" />
+  <meta name="theme-color" content="#8F4B37" />
+  <title>Beytuş Burger &amp; Bowl — Kasa &amp; Adisyon</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ÜST BAR -->
+  <header class="topbar">
+    <div class="brand-block">
+      <div class="brand-logo" aria-hidden="true">🍔</div>
+      <div class="brand-text">
+        <div class="brand-title">BEYTUŞ <span>Burger &amp; Bowl</span></div>
+        <div class="brand-sub" id="todayQuickSummary">Bugün: 0 sipariş • 0 ₺</div>
+      </div>
+    </div>
+
+    <nav class="main-tabs" aria-label="Ana Ekranlar">
+      <button type="button" class="nav-tab active" data-tab="pos">
+        <span class="tab-icon">🍔</span>
+        <span>Kasa</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="open">
+        <span class="tab-icon">⏳</span>
+        <span>Açık Adisyon</span>
+        <span class="tab-badge hidden" id="openTabsBadge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="orders">
+        <span class="tab-icon">🧾</span>
+        <span>Siparişler</span>
+        <span class="tab-badge subtle" id="todayOrdersBadge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="report">
+        <span class="tab-icon">📊</span>
+        <span>Gün Sonu</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="sync-pill" id="syncStatusBtn" title="Senkronizasyon durumu">
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="syncLabel">Yerel Mod</span>
+      </button>
+      <button type="button" class="icon-btn" id="openSettingsBtn" aria-label="Ayarlar" title="Ayarlar ve E-Tablo Bağlantısı">
+        ⚙️
+      </button>
+    </div>
+  </header>
+
+  <!-- ANA İÇERİK -->
+  <main class="app-main">
+    <!-- 1. EKRAN: KASA (POS) -->
+    <section class="tab-screen active" id="tab-pos">
+      <div class="pos-layout">
+        <!-- SOL: KATEGORİLER VE ÜRÜNLER -->
+        <div class="menu-panel">
+          <div class="category-bar" id="categoryBar"></div>
+          <div class="product-grid" id="productGrid"></div>
+        </div>
+
+        <!-- SAĞ: AKTİF ADİSYON / SEPET -->
+        <aside class="cart-panel">
+          <div class="cart-mode-banner hidden" id="cartModeBanner">
+            <span id="cartModeText">Açık Adisyon Düzenleniyor</span>
+            <button type="button" class="banner-exit-btn" id="exitEditModeBtn">Yeni Sipariş</button>
+          </div>
+
+          <div class="cart-header">
+            <div>
+              <h2 class="cart-title" id="cartTitle">Yeni Sipariş #1</h2>
+              <div class="cart-subtitle" id="cartDateLabel"></div>
+            </div>
+            <button type="button" class="ghost-danger-btn" id="clearCartBtn">Temizle</button>
+          </div>
+
+          <div class="cart-items" id="cartItems"></div>
+
+          <div class="cart-note-box">
+            <input
+              type="text"
+              id="orderNoteInput"
+              class="note-input"
+              placeholder="Not / Müşteri adı / Adres / Havale..."
+              autocomplete="off"
+            />
+            <div class="quick-note-chips" id="quickNoteChips">
+              <button type="button" class="chip-btn" data-note="Paket">Paket</button>
+              <button type="button" class="chip-btn" data-note="Gel-Al">Gel-Al</button>
+              <button type="button" class="chip-btn" data-note="Garanti Havale">Havale</button>
+              <button type="button" class="chip-btn" data-note="Veresiye">Veresiye</button>
+            </div>
+          </div>
+
+          <div class="cart-summary-bar">
+            <span class="cart-count-label" id="cartItemCount">0 ürün</span>
+            <span class="cart-total-amount" id="cartTotalAmount">0 ₺</span>
+          </div>
+
+          <div class="cart-actions">
+            <button type="button" class="park-btn" id="parkOrderBtn">
+              ⏳ Açık Adisyona Al (Sonra Öde)
+            </button>
+
+            <div class="pay-grid-primary">
+              <button type="button" class="pay-btn pay-cash" data-pay="Nakit">
+                <span class="pay-icon">💵</span>
+                <span class="pay-name">Nakit</span>
+              </button>
+              <button type="button" class="pay-btn pay-card" data-pay="Kart / POS">
+                <span class="pay-icon">💳</span>
+                <span class="pay-name">Kart / POS</span>
+              </button>
+            </div>
+
+            <div class="pay-grid-secondary">
+              <button type="button" class="pay-btn pay-iban" data-pay="IBAN / Havale">
+                <span>🏦 IBAN</span>
+              </button>
+              <button type="button" class="pay-btn pay-online" data-pay="Online / Paket">
+                <span>🛵 Online</span>
+              </button>
+              <button type="button" class="pay-btn pay-ikram" data-pay="İkram">
+                <span>🎁 İkram</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 2. EKRAN: AÇIK ADİSYONLAR -->
+    <section class="tab-screen" id="tab-open">
+      <div class="screen-container">
+        <div class="screen-header">
+          <div>
+            <h1>⏳ Açık Adisyonlar (Ödeme Bekleyenler)</h1>
+            <p class="muted">Müşteri yemeğini yerken çay/içecek ekleyebilir, kalkarken tek dokunuşla ödemesini alabilirsiniz.</p>
+          </div>
+          <button type="button" class="primary-btn" id="goToPosFromOpenBtn">➕ Kasaya Dön</button>
+        </div>
+        <div class="open-tabs-grid" id="openTabsGrid"></div>
+      </div>
+    </section>
+
+    <!-- 3. EKRAN: SİPARİŞLER -->
+    <section class="tab-screen" id="tab-orders">
+      <div class="screen-container">
+        <div class="toolbar-card">
+          <div class="date-nav-group">
+            <button type="button" class="step-date-btn" id="ordersPrevDayBtn" aria-label="Önceki Gün">◀</button>
+            <input type="date" id="ordersDateInput" class="date-picker-input" />
+            <button type="button" class="step-date-btn" id="ordersNextDayBtn" aria-label="Sonraki Gün">▶</button>
+            <button type="button" class="secondary-btn" id="ordersTodayBtn">Bugün</button>
+          </div>
+
+          <div class="search-and-sync">
+            <input
+              type="search"
+              id="ordersSearchInput"
+              class="search-input"
+              placeholder="Sipariş no, ürün veya not ara..."
+            />
+            <button type="button" class="secondary-btn" id="ordersRefreshBtn">🔄 Yenile</button>
+          </div>
+        </div>
+
+        <div class="filter-pills" id="ordersFilterBar"></div>
+
+        <div class="orders-list" id="ordersList"></div>
+      </div>
+    </section>
+
+    <!-- 4. EKRAN: GÜN SONU RAPORU -->
+    <section class="tab-screen" id="tab-report">
+      <div class="screen-container">
+        <div class="toolbar-card report-toolbar">
+          <div class="date-nav-group">
+            <button type="button" class="step-date-btn" id="reportPrevDayBtn" aria-label="Önceki Gün">◀</button>
+            <input type="date" id="reportDateInput" class="date-picker-input" />
+            <button type="button" class="step-date-btn" id="reportNextDayBtn" aria-label="Sonraki Gün">▶</button>
+            <button type="button" class="secondary-btn" id="reportTodayBtn">Bugün</button>
+            <span class="report-human-date" id="reportHumanDate"></span>
+          </div>
+
+          <div class="report-actions">
+            <button type="button" class="secondary-btn" id="refreshReportBtn">🔄 E-Tablodan Yenile</button>
+            <button type="button" class="primary-btn" id="copyWhatsappReportBtn">📋 Özeti Kopyala</button>
+          </div>
+        </div>
+
+        <!-- ÜST 4 ANA KPI -->
+        <div class="kpi-grid-4">
+          <div class="kpi-card highlight">
+            <div class="kpi-label">Günlük Toplam Ciro</div>
+            <div class="kpi-value" id="kpiTotalRevenue">0 ₺</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Toplam Sipariş Sayısı</div>
+            <div class="kpi-value" id="kpiOrderCount">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Satılan Ürün Adedi</div>
+            <div class="kpi-value" id="kpiItemCount">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Ortalama Sipariş Tutarı</div>
+            <div class="kpi-value" id="kpiAvgOrder">0 ₺</div>
+          </div>
+        </div>
+
+        <!-- ÖDEME TİPİ DAĞILIMI -->
+        <div class="payment-kpi-grid">
+          <div class="pay-kpi-card cash">
+            <div class="pay-kpi-title">💵 Nakit Ciro</div>
+            <div class="pay-kpi-val" id="kpiPayCash">0 ₺</div>
+          </div>
+          <div class="pay-kpi-card card">
+            <div class="pay-kpi-title">💳 Kart / POS Ciro</div>
+            <div class="pay-kpi-val" id="kpiPayCard">0 ₺</div>
+          </div>
+          <div class="pay-kpi-card iban">
+            <div class="pay-kpi-title">🏦 IBAN / Havale</div>
+            <div class="pay-kpi-val" id="kpiPayIban">0 ₺</div>
+          </div>
+          <div class="pay-kpi-card online">
+            <div class="pay-kpi-title">🛵 Online / Paket</div>
+            <div class="pay-kpi-val" id="kpiPayOnline">0 ₺</div>
+          </div>
+          <div class="pay-kpi-card ikram">
+            <div class="pay-kpi-title">🎁 İkram Edilen Ürün</div>
+            <div class="pay-kpi-val" id="kpiPayIkram">0 adet</div>
+          </div>
+        </div>
+
+        <!-- AKILLI İÇGÖRÜ KARTLARI (GÜNÜN ÖZETİ) -->
+        <div class="insights-grid" id="insightsStrip"></div>
+
+        <!-- İKİLİ HALKA (DONUT) GRAFİKLERİ: KATEGORİ & ÖDEME KANALI -->
+        <div class="charts-grid-2">
+          <div class="report-card chart-card">
+            <div class="report-card-header">
+              <h3>🍩 Kategori Ciro Dağılımı</h3>
+            </div>
+            <div class="donut-layout" id="categoryDonutWrap"></div>
+          </div>
+
+          <div class="report-card chart-card">
+            <div class="report-card-header">
+              <h3>💳 Ödeme Kanalı &amp; İkram Analizi</h3>
+            </div>
+            <div class="donut-layout" id="paymentDonutWrap"></div>
+          </div>
+        </div>
+
+        <!-- SAATLİK YOĞUNLUK VE EN ÇOK SATANLAR GRAFİKLERİ -->
+        <div class="charts-grid-2">
+          <div class="report-card chart-card">
+            <div class="report-card-header">
+              <div>
+                <h3>⏰ Saatlik Yoğunluk Grafiği</h3>
+                <p class="muted small" id="hourlyPeakSubtitle">Saat dilimlerine göre satış temposu</p>
+              </div>
+              <div class="mini-seg-control" id="hourlyMetricSwitch">
+                <button type="button" class="seg-btn active" data-hourly-mode="revenue">₺ Ciro</button>
+                <button type="button" class="seg-btn" data-hourly-mode="orders">🧾 Sipariş</button>
+              </div>
+            </div>
+            <div class="hourly-chart-box" id="hourlyChartWrap"></div>
+          </div>
+
+          <div class="report-card chart-card">
+            <div class="report-card-header">
+              <div>
+                <h3>🏆 Günün Lider Ürünleri (İlk 8)</h3>
+                <p class="muted small">Satış adedi ve ciro sıralaması</p>
+              </div>
+            </div>
+            <div class="top-products-chart" id="topProductsChartWrap"></div>
+          </div>
+        </div>
+
+        <div class="report-panels-grid">
+          <!-- KATEGORİ BAZLI ÖZET -->
+          <div class="report-card">
+            <div class="report-card-header">
+              <h3>Kategori Bazlı Satış Özeti</h3>
+            </div>
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th>Kategori</th>
+                  <th class="num">Adet</th>
+                  <th class="num">Ciro (₺)</th>
+                  <th class="num">Pay (%)</th>
+                </tr>
+              </thead>
+              <tbody id="categoryReportBody"></tbody>
+              <tfoot id="categoryReportFoot"></tfoot>
+            </table>
+          </div>
+
+          <!-- ÜRÜN BAZLI DETAYLI RAPOR -->
+          <div class="report-card">
+            <div class="report-card-header">
+              <h3>Ürün Bazlı Detaylı Satış Raporu</h3>
+              <label class="toggle-label">
+                <input type="checkbox" id="showZeroProductsToggle" />
+                <span>0 adet olanları göster</span>
+              </label>
+            </div>
+            <div class="table-scroll">
+              <table class="report-table">
+                <thead>
+                  <tr>
+                    <th>Ürün Adı</th>
+                    <th>Kategori</th>
+                    <th class="num">Adet</th>
+                    <th class="num">Ciro (₺)</th>
+                    <th class="num">Pay</th>
+                  </tr>
+                </thead>
+                <tbody id="productReportBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- GÜNLÜK CİRO TREND GRAFİĞİ + TÜM GÜNLER GEÇMİŞİ -->
+        <div class="report-card chart-card" style="margin-bottom: 14px;">
+          <div class="report-card-header">
+            <div>
+              <h3>📈 Günlük Ciro Trendi (Son İş Günleri)</h3>
+              <p class="muted small" id="dailyTrendSubtitle">Sütunlara dokunarak istediğiniz günün raporuna geçebilirsiniz.</p>
+            </div>
+          </div>
+          <div class="daily-trend-box" id="dailyTrendChartWrap"></div>
+        </div>
+
+        <!-- TÜM GÜNLER GEÇMİŞİ (TEK DOSYADA GÜNLER ARASI GEÇİŞ) -->
+        <div class="report-card history-card">
+          <div class="report-card-header">
+            <div>
+              <h3>📅 Günlük Ciro Geçmişi (Tek Tıkla Gün Seç)</h3>
+              <p class="muted small">Herhangi bir güne dokunarak o günün detaylı gün sonu raporunu yukarıda açabilirsiniz.</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="report-table interactive-rows">
+              <thead>
+                <tr>
+                  <th>Tarih</th>
+                  <th class="num">Sipariş</th>
+                  <th class="num">Ürün Adedi</th>
+                  <th class="num">Nakit</th>
+                  <th class="num">Kart / POS</th>
+                  <th class="num">IBAN</th>
+                  <th class="num">Online</th>
+                  <th class="num">Toplam Ciro</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="dailyHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: MANUEL FİYAT / İNDİRİM / "DİĞER" ÜRÜN NUMPAD -->
+  <div class="modal-backdrop hidden" id="priceModal">
+    <div class="modal-card numpad-modal">
+      <div class="modal-header">
+        <h3 id="priceModalTitle">Manuel Fiyat Gir</h3>
+        <button type="button" class="close-modal-btn" data-close="priceModal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group hidden" id="customItemNameGroup">
+          <label for="customItemNameInput">Ürün / Açıklama</label>
+          <input
+            type="text"
+            id="customItemNameInput"
+            class="text-input"
+            placeholder="Örn: Özel Bowl, Ekstra Sos..."
+          />
+        </div>
+
+        <div class="numpad-display-box">
+          <span class="numpad-value" id="numpadDisplay">0</span>
+          <span class="numpad-currency">₺</span>
+        </div>
+
+        <div class="discount-chips" id="discountChipsRow"></div>
+
+        <div class="numpad-grid" id="numpadGrid">
+          <button type="button" class="num-key" data-key="7">7</button>
+          <button type="button" class="num-key" data-key="8">8</button>
+          <button type="button" class="num-key" data-key="9">9</button>
+          <button type="button" class="num-key" data-key="4">4</button>
+          <button type="button" class="num-key" data-key="5">5</button>
+          <button type="button" class="num-key" data-key="6">6</button>
+          <button type="button" class="num-key" data-key="1">1</button>
+          <button type="button" class="num-key" data-key="2">2</button>
+          <button type="button" class="num-key" data-key="3">3</button>
+          <button type="button" class="num-key key-clear" data-key="C">Temizle</button>
+          <button type="button" class="num-key" data-key="0">0</button>
+          <button type="button" class="num-key key-back" data-key="BACK">⌫</button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="secondary-btn" data-close="priceModal">Vazgeç</button>
+        <button type="button" class="primary-btn" id="confirmPriceModalBtn">Uygula</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: AÇIK ADİSYONA AL -->
+  <div class="modal-backdrop hidden" id="parkModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⏳ Açık Adisyona Al</h3>
+        <button type="button" class="close-modal-btn" data-close="parkModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Hızlı masa/konum seçin veya müşteri adı yazın:</p>
+        <div class="preset-spots-grid" id="presetSpotsGrid">
+          <button type="button" class="spot-btn" data-spot="Masa 1">Masa 1</button>
+          <button type="button" class="spot-btn" data-spot="Masa 2">Masa 2</button>
+          <button type="button" class="spot-btn" data-spot="Masa 3">Masa 3</button>
+          <button type="button" class="spot-btn" data-spot="Masa 4">Masa 4</button>
+          <button type="button" class="spot-btn" data-spot="Karavan Önü">Karavan Önü</button>
+          <button type="button" class="spot-btn" data-spot="Paket Hazırlık">Paket Hazırlık</button>
+        </div>
+        <div class="form-group">
+          <label for="parkLabelInput">Adisyon Başlığı / Müşteri Adı</label>
+          <input
+            type="text"
+            id="parkLabelInput"
+            class="text-input"
+            placeholder="Örn: Masa 1 - Ahmet"
+          />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="secondary-btn" data-close="parkModal">Vazgeç</button>
+        <button type="button" class="primary-btn" id="confirmParkBtn">Açık Adisyona Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: ÖDEME TİPİ DEĞİŞTİR -->
+  <div class="modal-backdrop hidden" id="paymentChangeModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="paymentChangeTitle">Ödeme Tipini Değiştir</h3>
+        <button type="button" class="close-modal-btn" data-close="paymentChangeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="change-pay-list" id="changePayList">
+          <button type="button" class="pay-btn pay-cash" data-newpay="Nakit">💵 Nakit</button>
+          <button type="button" class="pay-btn pay-card" data-newpay="Kart / POS">💳 Kart / POS</button>
+          <button type="button" class="pay-btn pay-iban" data-newpay="IBAN / Havale">🏦 IBAN / Havale</button>
+          <button type="button" class="pay-btn pay-online" data-newpay="Online / Paket">🛵 Online / Paket</button>
+          <button type="button" class="pay-btn pay-ikram" data-newpay="İkram">🎁 İkram (0 ₺)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: AYARLAR & GOOGLE SHEETS BAĞLANTISI -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card settings-modal">
+      <div class="modal-header">
+        <h3>⚙️ Ayarlar &amp; Google E-Tablo Bağlantısı</h3>
+        <button type="button" class="close-modal-btn" data-close="settingsModal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-section">
+          <h4>🔗 Google E-Tablo (Apps Script) Bağlantısı</h4>
+          <p class="muted small">
+            Apps Script dağıtımından aldığınız <code>https://script.google.com/macros/s/.../exec</code> adresini aşağıya yapıştırın. Bağlantı yokken de siparişler iPad hafızasında güvenle tutulur.
+          </p>
+          <div class="form-group">
+            <label for="scriptUrlInput">Web Uygulaması URL</label>
+            <input
+              type="url"
+              id="scriptUrlInput"
+              class="text-input"
+              placeholder="https://script.google.com/macros/s/.../exec"
+            />
+          </div>
+          <div class="form-group">
+            <label for="apiSecretInput">Gizli Anahtar (Code.gs içinde belirlediyseniz)</label>
+            <input
+              type="password"
+              id="apiSecretInput"
+              class="text-input"
+              placeholder="İsteğe bağlı"
+            />
+          </div>
+          <div class="settings-btn-row">
+            <button type="button" class="primary-btn" id="saveSettingsBtn">💾 Kaydet &amp; Bağlantıyı Test Et</button>
+            <button type="button" class="secondary-btn" id="syncMenuBtn">🔄 Menüyü E-Tablodan Çek</button>
+            <button type="button" class="secondary-btn" id="forceSyncQueueBtn">☁️ Bekleyenleri Gönder</button>
+          </div>
+          <div class="connection-feedback hidden" id="connectionFeedback"></div>
+        </div>
+
+        <div class="settings-section">
+          <h4>🎨 Görünüm &amp; iPad Kısayolu</h4>
+          <div class="settings-btn-row">
+            <button type="button" class="secondary-btn" id="toggleThemeBtn">🌗 Açık / Koyu Tema Değiştir</button>
+          </div>
+          <p class="muted small">
+            <strong>iPad Tam Ekran İpucu:</strong> Safari'de sağ üstteki <strong>Paylaş</strong> simgesine basıp <strong>"Ana Ekrana Ekle"</strong> seçeneğine dokunursanız uygulama gerçek bir POS uygulaması gibi tam ekran açılır.
+          </p>
+        </div>
+
+        <div class="settings-section">
+          <h4>🧪 Test &amp; Yerel Veri Yönetimi</h4>
+          <div class="settings-btn-row">
+            <button type="button" class="secondary-btn" id="loadSampleDec23Btn">📥 23.12.2026 Gerçek Verisini Örnek Yükle</button>
+            <button type="button" class="ghost-danger-btn" id="clearLocalDataBtn">🗑️ Yerel Önbelleği Temizle</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BİLDİRİM / GERİ AL TOAST -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
