@@ -44,20 +44,20 @@
   const PAYMENT_TYPES = ["Nakit", "Kart / POS", "IBAN / Havale", "Online / Paket", "İkram"];
 
   const CATEGORY_COLORS = {
-    "Burgerler": "#b84a27",
-    "Salatalar": "#27794b",
-    "Patatesler": "#c57c0a",
-    "İlaveler": "#9c5124",
-    "İçecekler": "#1d64b8",
-    "Diğer": "#576574"
+    "Burgerler": "#ff5400",
+    "Salatalar": "#00b4d8",
+    "Patatesler": "#ffb703",
+    "İlaveler": "#e6007a",
+    "İçecekler": "#0052ff",
+    "Diğer": "#7209b7"
   };
 
   const PAYMENT_COLORS = {
-    "Nakit": "#1b874b",
-    "Kart / POS": "#1d5fbf",
-    "IBAN / Havale": "#6d3ab7",
-    "Online / Paket": "#d46519",
-    "İkram": "#9a5b13"
+    "Nakit": "#0052ff",
+    "Kart / POS": "#ffb703",
+    "IBAN / Havale": "#e6007a",
+    "Online / Paket": "#00c4ff",
+    "İkram": "#7209b7"
   };
 
   // Uygulama Durumu
@@ -1373,7 +1373,7 @@
       name: c.category,
       qty: c.qty,
       value: c.revenue,
-      color: CATEGORY_COLORS[c.category] || "#8f4b37"
+      color: CATEGORY_COLORS[c.category] || "#0052ff"
     }));
 
     const activeCount = segments.filter(s => s.value > 0 || s.qty > 0).length;
@@ -1537,7 +1537,7 @@
       .map((p, idx) => {
         const rankBadge = idx < 3 ? medals[idx] : `${idx + 1}.`;
         const widthPct = Math.max(8, (p.qty / maxQty) * 100);
-        const color = CATEGORY_COLORS[p.category] || "#8f4b37";
+        const color = CATEGORY_COLORS[p.category] || "#0052ff";
         return `<div class="podium-row">
           <div class="podium-top">
             <span class="podium-rank-name">

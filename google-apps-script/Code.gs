@@ -183,6 +183,12 @@ function doPost(e) {
       return jsonResponse_({ ok: true, count: results.length, orders: results });
     }
 
+    if (action === "importBulkOrders") {
+      const orders = Array.isArray(body.orders) ? body.orders : [];
+      const imported = bulkImportOrdersFast_(ss, tz, orders);
+      return jsonResponse_(Object.assign({ ok: true }, imported));
+    }
+
     if (action === "deleteOrder") {
       const deleted = deleteOrderById_(ss, body.orderId);
       return jsonResponse_({ ok: true, deletedRows: deleted, orderId: body.orderId });
@@ -529,28 +535,94 @@ function getNextOrderNoForDate_(logSheet, dateIso, tz) {
 }
 
 // ============================================================================
-// SHEET BUILDERS & MIGRATION
+// SHEET BUILDERS, COLORBLIND-SAFE VIVID THEME & MIGRATION
 // ============================================================================
+
+const CB_THEME = {
+  PRIMARY: "#0052FF",      // Elektrik Kraliyet Mavisi
+  PRIMARY_DARK: "#002B80", // Koyu Kobalt Lacivert
+  VIOLET: "#7209B7",       // Elektrik Mor
+  GOLD_BG: "#FFD60A",      // Parlak Siber Sarı (Tarih seçici vurgu)
+  SOFT_BG: "#DCE8FF",      // Açık Buz Mavisi vurgu
+  INK: "#091124",          // Yüksek kontrast koyu mürekkep
+  CAT_COLORS: ["#FF5400", "#00B4D8", "#FFB703", "#E6007A", "#0052FF", "#7209B7"]
+};
+
+function applyCategoryAndPaymentRules_(sheet, catRanges, payRanges) {
+  const rules = [];
+  const catStyles = [
+    { text: "Burgerler", bg: "#FF5400", fg: "#FFFFFF" },
+    { text: "Salatalar", bg: "#00B4D8", fg: "#061826" },
+    { text: "Patatesler", bg: "#FFB703", fg: "#091124" },
+    { text: "İlaveler", bg: "#E6007A", fg: "#FFFFFF" },
+    { text: "İçecekler", bg: "#0052FF", fg: "#FFFFFF" },
+    { text: "Diğer", bg: "#7209B7", fg: "#FFFFFF" }
+  ];
+  const payStyles = [
+    { text: "Nakit", bg: "#0052FF", fg: "#FFFFFF" },
+    { text: "Kart / POS", bg: "#FFB703", fg: "#091124" },
+    { text: "IBAN / Havale", bg: "#E6007A", fg: "#FFFFFF" },
+    { text: "Online / Paket", bg: "#00C4FF", fg: "#061826" },
+    { text: "İkram", bg: "#7209B7", fg: "#FFFFFF" }
+  ];
+
+  if (catRanges && catRanges.length > 0) {
+    catStyles.forEach(st => {
+      rules.push(
+        SpreadsheetApp.newConditionalFormatRule()
+          .whenTextEqualTo(st.text)
+          .setBackground(st.bg)
+          .setFontColor(st.fg)
+          .setBold(true)
+          .setRanges(catRanges)
+          .build()
+      );
+    });
+  }
+
+  if (payRanges && payRanges.length > 0) {
+    payStyles.forEach(st => {
+      rules.push(
+        SpreadsheetApp.newConditionalFormatRule()
+          .whenTextEqualTo(st.text)
+          .setBackground(st.bg)
+          .setFontColor(st.fg)
+          .setBold(true)
+          .setRanges(payRanges)
+          .build()
+      );
+    });
+  }
+
+  sheet.setConditionalFormatRules(rules);
+}
 
 function ensureMenuSheet_(ss) {
   let sheet = ss.getSheetByName(SHEET_NAMES.MENU);
-  if (!sheet) {
+  const isNew = !sheet;
+  if (isNew) {
     sheet = ss.insertSheet(SHEET_NAMES.MENU);
-    sheet.getRange("B2:D2").merge().setValue("BEYTUŞ BURGER & BOWL — ÜRÜN VE FİYAT LİSTESİ")
-      .setFontWeight("bold").setFontSize(13).setFontColor("#8F4B37");
-    sheet.getRange("B3:D3").merge().setValue("Bilgi: Buradaki ürün ve fiyat değişiklikleri iPad POS uygulamasına ve raporlara yansır. Geçmiş siparişlerin fiyatları bozulmaz.")
-      .setBackground("#FFDAD0").setFontColor("#5C4037").setFontSize(10).setWrap(true);
+  }
 
-    sheet.getRange("B5:D5").setValues([["Ürün Adı", "Kategori", "Birim Fiyat (₺)"]])
-      .setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+  sheet.getRange("B2:D2").merge().setValue("BEYTUŞ BURGER & BOWL — ÜRÜN VE FİYAT LİSTESİ")
+    .setFontWeight("bold").setFontSize(13).setFontColor(CB_THEME.PRIMARY);
+  sheet.getRange("B3:D3").merge().setValue("Bilgi: Buradaki ürün ve fiyat değişiklikleri iPad POS uygulamasına ve raporlara yansır. Geçmiş siparişlerin fiyatları bozulmaz.")
+    .setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK).setFontSize(10).setWrap(true);
 
+  sheet.getRange("B5:D5").setValues([["Ürün Adı", "Kategori", "Birim Fiyat (₺)"]])
+    .setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
+
+  if (isNew || sheet.getLastRow() < 6) {
     sheet.getRange(6, 2, DEFAULT_MENU.length, 3).setValues(DEFAULT_MENU);
     sheet.getRange(6, 4, DEFAULT_MENU.length - 1, 1).setNumberFormat("#,##0");
-    sheet.setColumnWidth(2, 220);
-    sheet.setColumnWidth(3, 140);
-    sheet.setColumnWidth(4, 130);
-    sheet.setFrozenRows(5);
   }
+
+  sheet.setColumnWidth(2, 220);
+  sheet.setColumnWidth(3, 140);
+  sheet.setColumnWidth(4, 130);
+  sheet.setFrozenRows(5);
+
+  applyCategoryAndPaymentRules_(sheet, [sheet.getRange("C6:C60")], []);
   return sheet;
 }
 
@@ -560,33 +632,38 @@ function ensureLogSheet_(ss) {
     sheet = ss.insertSheet(SHEET_NAMES.LOG);
   }
 
-  if (sheet.getLastRow() < 6) {
-    sheet.getRange("A2:L2").merge().setValue("BEYTUŞ BURGER & BOWL — SÜREKLİ ADİSYON KAYITLARI")
-      .setFontWeight("bold").setFontSize(14).setFontColor("#8F4B37");
-    sheet.getRange("A3:L3").merge().setValue("Bu sekme iPad POS uygulamasından gelen tüm siparişleri tarih bazlı sürekli olarak kaydeder. Tek bir günün raporunu görmek için 'Gün Sonu Özeti' sekmesinden tarih seçin.")
-      .setBackground("#FBE9E4").setFontColor("#5C4037").setFontSize(10);
+  sheet.getRange("A2:L2").merge().setValue("BEYTUŞ BURGER & BOWL — SÜREKLİ ADİSYON KAYITLARI")
+    .setFontWeight("bold").setFontSize(14).setFontColor(CB_THEME.PRIMARY);
+  sheet.getRange("A3:L3").merge().setValue("Bu sekme iPad POS uygulamasından gelen tüm siparişleri tarih bazlı sürekli olarak kaydeder. Tek bir günün raporunu görmek için 'Gün Sonu Özeti' sekmesinden tarih seçin.")
+    .setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK).setFontSize(10);
 
-    const headers = [[
-      "Sipariş ID",
-      "Tarih",
-      "Sipariş No",
-      "Saat",
-      "Ürün Adı",
-      "Kategori",
-      "Adet",
-      "Birim Fiyat (₺)",
-      "Satır Tutarı (₺)",
-      "Ödeme Tipi",
-      "Sipariş Toplamı (₺)",
-      "Not / Açıklama"
-    ]];
-    sheet.getRange("A6:L6").setValues(headers)
-      .setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+  const headers = [[
+    "Sipariş ID",
+    "Tarih",
+    "Sipariş No",
+    "Saat",
+    "Ürün Adı",
+    "Kategori",
+    "Adet",
+    "Birim Fiyat (₺)",
+    "Satır Tutarı (₺)",
+    "Ödeme Tipi",
+    "Sipariş Toplamı (₺)",
+    "Not / Açıklama"
+  ]];
+  sheet.getRange("A6:L6").setValues(headers)
+    .setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
 
-    const widths = [145, 105, 85, 70, 195, 115, 65, 115, 120, 125, 130, 260];
-    widths.forEach((w, idx) => sheet.setColumnWidth(idx + 1, w));
-    sheet.setFrozenRows(6);
-  }
+  const widths = [145, 105, 85, 70, 195, 120, 65, 115, 120, 130, 130, 260];
+  widths.forEach((w, idx) => sheet.setColumnWidth(idx + 1, w));
+  sheet.setFrozenRows(6);
+
+  const maxR = Math.max(1000, sheet.getMaxRows());
+  applyCategoryAndPaymentRules_(
+    sheet,
+    [sheet.getRange(7, 6, maxR - 6, 1)],
+    [sheet.getRange(7, 10, maxR - 6, 1)]
+  );
   return sheet;
 }
 
@@ -612,10 +689,10 @@ function ensureSummarySheet_(ss, tz) {
     if (parsed) initialDateIso = parsed;
   }
 
-  sheet.getRange("B2:H2").merge().setValue("BEYTUŞ BURGER & BOWL — GÜN SONU ÖZETİ (TEK GÜN İNCELEME)")
-    .setFontWeight("bold").setFontSize(14).setFontColor("#8F4B37");
-  sheet.getRange("B3:H3").merge().setValue("İpucu: B5 hücresindeki tarihe çift tıklayarak takvimden istediğiniz günü seçebilir ve o günün tüm detay raporunu inceleyebilirsiniz.")
-    .setBackground("#FBE9E4").setFontColor("#5C4037").setFontSize(10);
+  sheet.getRange("B2:I2").merge().setValue("BEYTUŞ BURGER & BOWL — GÜN SONU ÖZETİ (TEK GÜN İNCELEME)")
+    .setFontWeight("bold").setFontSize(14).setFontColor(CB_THEME.PRIMARY);
+  sheet.getRange("B3:I3").merge().setValue("İpucu: B5 hücresindeki sarı tarih kutusuna çift tıklayarak takvimden istediğiniz günü seçebilir ve o günün tüm detay raporunu inceleyebilirsiniz.")
+    .setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK).setFontSize(10);
 
   // Üst KPI Başlıkları
   sheet.getRange("B4:F4").setValues([[
@@ -624,12 +701,13 @@ function ensureSummarySheet_(ss, tz) {
     "Toplam Satılan Ürün Adedi",
     "Günlük Toplam Ciro (₺)",
     "Ortalama Sipariş Tutarı (₺)"
-  ]]).setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+  ]]).setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
 
   const dateCell = sheet.getRange("B5");
   dateCell.setValue(isoToSheetDate_(initialDateIso, tz))
     .setNumberFormat("dd.mm.yyyy")
-    .setBackground("#FFF3E0")
+    .setBackground(CB_THEME.GOLD_BG)
+    .setFontColor(CB_THEME.INK)
     .setFontWeight("bold")
     .setHorizontalAlignment("center");
   const dateRule = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build();
@@ -643,48 +721,47 @@ function ensureSummarySheet_(ss, tz) {
   ).setNumberFormat("0");
   sheet.getRange("E5").setFormula(
     `=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5), 0))`
-  ).setNumberFormat("#,##0").setFontWeight("bold");
+  ).setNumberFormat("#,##0").setFontWeight("bold").setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.PRIMARY_DARK);
   sheet.getRange("F5").setFormula("=IFERROR(E5/C5, 0)").setNumberFormat("#,##0.00");
 
-  // Ödeme Dağılımı
-  sheet.getRange("B6:F6").setValues([[
-    "Nakit Ciro (₺)",
-    "Kart / POS Ciro (₺)",
-    "Online / Paket Ciro (₺)",
-    "IBAN / Havale Ciro (₺)",
-    "İkram Ürün Adedi"
-  ]]).setBackground("#5C4037").setFontColor("#FFFFFF").setFontWeight("bold");
+  // Ödeme Dağılımı (Her ödeme kanalı kendi yüksek kontrast renk başlığıyla!)
+  sheet.getRange("B6").setValue("Nakit Ciro (₺)").setBackground("#0052FF").setFontColor("#FFFFFF").setFontWeight("bold");
+  sheet.getRange("C6").setValue("Kart / POS Ciro (₺)").setBackground("#FFB703").setFontColor("#091124").setFontWeight("bold");
+  sheet.getRange("D6").setValue("Online / Paket Ciro (₺)").setBackground("#00C4FF").setFontColor("#061826").setFontWeight("bold");
+  sheet.getRange("E6").setValue("IBAN / Havale Ciro (₺)").setBackground("#E6007A").setFontColor("#FFFFFF").setFontWeight("bold");
+  sheet.getRange("F6").setValue("İkram Ürün Adedi").setBackground("#7209B7").setFontColor("#FFFFFF").setFontWeight("bold");
 
-  sheet.getRange("B7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Nakit"), 0))`).setNumberFormat("#,##0");
-  sheet.getRange("C7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Kart / POS"), 0))`).setNumberFormat("#,##0");
-  sheet.getRange("D7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Online / Paket"), 0))`).setNumberFormat("#,##0");
-  sheet.getRange("E7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "IBAN / Havale"), 0))`).setNumberFormat("#,##0");
-  sheet.getRange("F7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$G$7:$G, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "İkram"), 0))`).setNumberFormat("0");
+  sheet.getRange("B7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Nakit"), 0))`).setNumberFormat("#,##0").setFontWeight("bold");
+  sheet.getRange("C7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Kart / POS"), 0))`).setNumberFormat("#,##0").setFontWeight("bold");
+  sheet.getRange("D7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "Online / Paket"), 0))`).setNumberFormat("#,##0").setFontWeight("bold");
+  sheet.getRange("E7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "IBAN / Havale"), 0))`).setNumberFormat("#,##0").setFontWeight("bold");
+  sheet.getRange("F7").setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$G$7:$G, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$J$7:$J, "İkram"), 0))`).setNumberFormat("0").setFontWeight("bold");
 
   // Kategori Bazlı Satış Özeti
   sheet.getRange("B9:F9").merge().setValue("KATEGORİ BAZLI SATIŞ ÖZETİ")
-    .setFontWeight("bold").setFontColor("#8F4B37").setBackground("#FBE9E4");
+    .setFontWeight("bold").setFontColor(CB_THEME.PRIMARY_DARK).setBackground(CB_THEME.SOFT_BG);
   sheet.getRange("B10:F10").setValues([["Kategori", "Satılan Adet", "Toplam Ciro (₺)", "Ciro Payı (%)", "Görsel Pay"]])
-    .setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+    .setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
 
   CATEGORIES.forEach((cat, idx) => {
     const r = 11 + idx;
+    const barColor = CB_THEME.CAT_COLORS[idx] || CB_THEME.PRIMARY;
     sheet.getRange(r, 2).setValue(cat);
     sheet.getRange(r, 3).setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$G$7:$G, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$F$7:$F, B${r}), 0))`).setNumberFormat("0");
     sheet.getRange(r, 4).setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$F$7:$F, B${r}), 0))`).setNumberFormat("#,##0");
     sheet.getRange(r, 5).setFormula(`=IFERROR(D${r}/$D$17, 0)`).setNumberFormat("0.0%");
-    sheet.getRange(r, 6).setFormula(`=IF($D$17<=0, "", SPARKLINE(D${r}, {"charttype","bar";"max",$D$17;"color1","#8F4B37"}))`);
+    sheet.getRange(r, 6).setFormula(`=IF($D$17<=0, "", SPARKLINE(D${r}, {"charttype","bar";"max",$D$17;"color1","${barColor}"}))`);
   });
 
   sheet.getRange("B17").setValue("TOPLAM").setFontWeight("bold");
   sheet.getRange("C17").setFormula("=SUM(C11:C16)").setNumberFormat("0").setFontWeight("bold");
   sheet.getRange("D17").setFormula("=SUM(D11:D16)").setNumberFormat("#,##0").setFontWeight("bold");
   sheet.getRange("E17").setFormula("=IFERROR(SUM(E11:E16), 0)").setNumberFormat("0.0%").setFontWeight("bold");
-  sheet.getRange("B17:F17").setBackground("#FBE9E4");
+  sheet.getRange("B17:F17").setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK);
 
   // Ürün Bazlı Detaylı Satış Raporu
   sheet.getRange("B19:I19").merge().setValue("ÜRÜN BAZLI DETAYLI SATIŞ RAPORU")
-    .setFontWeight("bold").setFontColor("#8F4B37").setBackground("#FBE9E4");
+    .setFontWeight("bold").setFontColor(CB_THEME.PRIMARY_DARK).setBackground(CB_THEME.SOFT_BG);
   sheet.getRange("B20:I20").setValues([[
     "Ürün Adı",
     "Kategori",
@@ -694,7 +771,7 @@ function ensureSummarySheet_(ss, tz) {
     "Adet Payı (%)",
     "Ciro Payı (%)",
     "Görsel Ciro Barı"
-  ]]).setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+  ]]).setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
 
   const startRow = 21;
   const totalRow = startRow + itemsToRender.length;
@@ -708,7 +785,7 @@ function ensureSummarySheet_(ss, tz) {
     sheet.getRange(r, 6).setFormula(`=IF($B$5="", 0, IFERROR(SUMIFS('${SHEET_NAMES.LOG}'!$I$7:$I, '${SHEET_NAMES.LOG}'!$B$7:$B, $B$5, '${SHEET_NAMES.LOG}'!$E$7:$E, B${r}), 0))`).setNumberFormat("#,##0");
     sheet.getRange(r, 7).setFormula(`=IFERROR(E${r}/$E$${totalRow}, 0)`).setNumberFormat("0.0%");
     sheet.getRange(r, 8).setFormula(`=IFERROR(F${r}/$F$${totalRow}, 0)`).setNumberFormat("0.0%");
-    sheet.getRange(r, 9).setFormula(`=IF($F$${totalRow}<=0, "", SPARKLINE(F${r}, {"charttype","bar";"max",MAX($F$${startRow}:$F$${totalRow - 1});"color1","#B84A27"}))`);
+    sheet.getRange(r, 9).setFormula(`=IF($F$${totalRow}<=0, "", SPARKLINE(F${r}, {"charttype","bar";"max",MAX($F$${startRow}:$F$${totalRow - 1});"color1","#FF5400"}))`);
   });
 
   sheet.getRange(totalRow, 2).setValue("GENEL TOPLAM").setFontWeight("bold");
@@ -716,10 +793,16 @@ function ensureSummarySheet_(ss, tz) {
   sheet.getRange(totalRow, 6).setFormula(`=SUM(F${startRow}:F${totalRow - 1})`).setNumberFormat("#,##0").setFontWeight("bold");
   sheet.getRange(totalRow, 7).setFormula(`=IFERROR(SUM(G${startRow}:G${totalRow - 1}), 0)`).setNumberFormat("0.0%").setFontWeight("bold");
   sheet.getRange(totalRow, 8).setFormula(`=IFERROR(SUM(H${startRow}:H${totalRow - 1}), 0)`).setNumberFormat("0.0%").setFontWeight("bold");
-  sheet.getRange(totalRow, 2, 1, 8).setBackground("#FBE9E4");
+  sheet.getRange(totalRow, 2, 1, 8).setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK);
 
   const colWidths = [30, 210, 150, 155, 130, 155, 115, 115, 150];
   colWidths.forEach((w, i) => sheet.setColumnWidth(i + 1, w));
+
+  applyCategoryAndPaymentRules_(
+    sheet,
+    [sheet.getRange("B11:B16"), sheet.getRange(startRow, 3, itemsToRender.length, 1)],
+    []
+  );
 
   buildSummaryCharts_(sheet, itemsToRender.length);
   return sheet;
@@ -734,9 +817,9 @@ function ensureHistorySheet_(ss) {
   }
 
   sheet.getRange("B2:J2").merge().setValue("BEYTUŞ BURGER & BOWL — GÜNLÜK CİRO GEÇMİŞİ (TÜM GÜNLER)")
-    .setFontWeight("bold").setFontSize(14).setFontColor("#8F4B37");
+    .setFontWeight("bold").setFontSize(14).setFontColor(CB_THEME.PRIMARY);
   sheet.getRange("B3:J3").merge().setValue("Kaydedilen her iş günü burada en yeniden eskiye doğru otomatik listelenir.")
-    .setBackground("#FBE9E4").setFontColor("#5C4037").setFontSize(10);
+    .setBackground(CB_THEME.SOFT_BG).setFontColor(CB_THEME.INK).setFontSize(10);
 
   sheet.getRange("B5:J5").setValues([[
     "Tarih",
@@ -748,7 +831,15 @@ function ensureHistorySheet_(ss) {
     "IBAN / Havale (₺)",
     "İkram Adet",
     "Günlük Toplam Ciro (₺)"
-  ]]).setBackground("#8F4B37").setFontColor("#FFFFFF").setFontWeight("bold");
+  ]]).setBackground(CB_THEME.PRIMARY).setFontColor("#FFFFFF").setFontWeight("bold");
+
+  // Ödeme başlıklarını da kendi yüksek kontrast rengiyle vurgula
+  sheet.getRange("E5").setBackground("#0052FF").setFontColor("#FFFFFF");
+  sheet.getRange("F5").setBackground("#FFB703").setFontColor("#091124");
+  sheet.getRange("G5").setBackground("#00C4FF").setFontColor("#061826");
+  sheet.getRange("H5").setBackground("#E6007A").setFontColor("#FFFFFF");
+  sheet.getRange("I5").setBackground("#7209B7").setFontColor("#FFFFFF");
+  sheet.getRange("J5").setBackground("#FF5400").setFontColor("#FFFFFF");
 
   // B6 otomatik benzersiz tarihleri sıralar
   sheet.getRange("B6").setFormula(
@@ -802,7 +893,7 @@ function buildSummaryCharts_(sheet, productCount) {
   try {
     sheet.getCharts().forEach(c => sheet.removeChart(c));
 
-    // 1. Kategori Bazlı Ciro Halka (Donut) Grafiği
+    // 1. Kategori Bazlı Ciro Halka (Donut) Grafiği (Renk Körlüğü Dostu Patlayan Palet)
     const catChart = sheet.newChart()
       .setChartType(Charts.ChartType.PIE)
       .addRange(sheet.getRange("B10:B16"))
@@ -810,7 +901,7 @@ function buildSummaryCharts_(sheet, productCount) {
       .setNumHeaders(1)
       .setOption("title", "Kategori Bazlı Ciro Dağılımı (₺)")
       .setOption("pieHole", 0.45)
-      .setOption("colors", ["#B84A27", "#27794B", "#C57C0A", "#9C5124", "#1D64B8", "#576574"])
+      .setOption("colors", CB_THEME.CAT_COLORS)
       .setOption("width", 470)
       .setOption("height", 285)
       .setPosition(4, 11, 0, 0)
@@ -825,7 +916,7 @@ function buildSummaryCharts_(sheet, productCount) {
       .setNumHeaders(1)
       .setOption("title", "Ödeme Yöntemine Göre Ciro (₺)")
       .setOption("legend", { position: "none" })
-      .setOption("colors", ["#1B874B"])
+      .setOption("colors", ["#0052FF"])
       .setOption("width", 470)
       .setOption("height", 255)
       .setPosition(19, 11, 0, 0)
@@ -840,7 +931,7 @@ function buildSummaryCharts_(sheet, productCount) {
       .setNumHeaders(1)
       .setOption("title", "Ürün Bazlı Ciro Sıralaması (₺)")
       .setOption("legend", { position: "none" })
-      .setOption("colors", ["#8F4B37"])
+      .setOption("colors", ["#FF5400"])
       .setOption("width", 470)
       .setOption("height", 430)
       .setPosition(33, 11, 0, 0)
@@ -861,7 +952,7 @@ function buildHistoryChart_(sheet) {
       .setNumHeaders(1)
       .setOption("title", "Günlük Toplam Ciro Trendi (₺)")
       .setOption("legend", { position: "none" })
-      .setOption("colors", ["#8F4B37"])
+      .setOption("colors", ["#0052FF"])
       .setOption("width", 520)
       .setOption("height", 330)
       .setPosition(5, 12, 0, 0)
@@ -870,6 +961,92 @@ function buildHistoryChart_(sheet) {
   } catch (err) {
     Logger.log("Geçmiş grafiği oluşturulamadı: " + err);
   }
+}
+
+/**
+ * Geçmiş günlerin siparişlerini tek bir toplu yazma işlemiyle hızlı ve tekrarsız (idempotent) aktarır.
+ */
+function bulkImportOrdersFast_(ss, tz, orders) {
+  const sheet = ss.getSheetByName(SHEET_NAMES.LOG);
+  const existingIds = new Set();
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 7) {
+    const ids = sheet.getRange(7, 1, lastRow - 6, 1).getValues();
+    ids.forEach(r => {
+      const id = String(r[0] || "").trim();
+      if (id) existingIds.add(id);
+    });
+  }
+
+  const outRows = [];
+  let addedOrders = 0;
+  let skippedOrders = 0;
+
+  orders.forEach((ord, ordIdx) => {
+    if (!ord || !Array.isArray(ord.items) || ord.items.length === 0) return;
+    const dateIso = ord.date || Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+    const orderNo = Number(ord.orderNo) || (ordIdx + 1);
+    const orderId = String(ord.id || ("IMPORT-" + dateIso.replace(/-/g, "") + "-" + orderNo)).trim();
+
+    if (existingIds.has(orderId)) {
+      skippedOrders++;
+      return;
+    }
+    existingIds.add(orderId);
+    addedOrders++;
+
+    const sheetDate = isoToSheetDate_(dateIso, tz);
+    const timeStr = String(ord.time || "").trim();
+    const paymentType = String(ord.paymentType || "Nakit").trim() || "Nakit";
+    const note = String(ord.note || "").trim();
+
+    let orderTotal = 0;
+    const prepared = ord.items.map(it => {
+      const qty = Math.max(1, Number(it.qty) || 1);
+      const unitPrice = Math.max(0, Number(it.unitPrice) || 0);
+      const lineTotal = paymentType === "İkram" ? 0 : qty * unitPrice;
+      orderTotal += lineTotal;
+      return {
+        name: String(it.name || "Diğer").trim(),
+        category: String(it.category || "Diğer").trim(),
+        qty: qty,
+        unitPrice: unitPrice,
+        lineTotal: lineTotal,
+        itemNote: String(it.note || "").trim()
+      };
+    });
+
+    prepared.forEach((it, idx) => {
+      const combinedNote = [idx === 0 ? note : "", it.itemNote].filter(Boolean).join(" — ");
+      outRows.push([
+        orderId,
+        sheetDate,
+        orderNo,
+        timeStr,
+        it.name,
+        it.category,
+        it.qty,
+        it.unitPrice,
+        it.lineTotal,
+        paymentType,
+        idx === 0 ? orderTotal : "",
+        combinedNote
+      ]);
+    });
+  });
+
+  if (outRows.length > 0) {
+    const startRow = Math.max(7, sheet.getLastRow() + 1);
+    sheet.getRange(startRow, 4, outRows.length, 1).setNumberFormat("@");
+    sheet.getRange(startRow, 1, outRows.length, 12).setValues(outRows);
+    sheet.getRange(startRow, 2, outRows.length, 1).setNumberFormat("dd.mm.yyyy");
+    sheet.getRange(startRow, 3, outRows.length, 1).setNumberFormat("0");
+    sheet.getRange(startRow, 7, outRows.length, 1).setNumberFormat("0");
+    sheet.getRange(startRow, 8, outRows.length, 2).setNumberFormat("#,##0");
+    sheet.getRange(startRow, 11, outRows.length, 1).setNumberFormat("#,##0");
+  }
+
+  return { addedOrders: addedOrders, addedRows: outRows.length, skippedOrders: skippedOrders };
 }
 
 /**
